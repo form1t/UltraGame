@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEON PULSE · ультра мега игра</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0c0f;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        .game-wrapper {
+            background: #101217;
+            border-radius: 3.5rem;
+            padding: 2rem;
+            box-shadow: 0 30px 40px -15px rgba(0, 0, 0, 0.8),
+                        0 0 0 2px rgba(255, 70, 200, 0.3) inset,
+                        0 0 30px #ff46c8;
+            backdrop-filter: blur(2px);
+        }
+
+        canvas {
+            display: block;
+            width: 800px;
+            height: 500px;
+            border-radius: 2.5rem;
+            box-shadow: 0 0 40px #00f7ff,
+                        0 0 90px #7c2dfd,
+                        0 0 140px #ff46c8;
+            cursor: pointer;
+            transition: box-shadow 0.2s ease;
+        }
+
+        canvas:active {
+            transform: scale(0.99);
+            box-shadow: 0 0 70px cyan, 0 0 140px magenta;
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 2rem;
+            padding: 0 1rem;
+            color: white;
+            text-shadow: 0 0 10px cyan, 0 0 20px magenta;
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .score-box {
+            background: #1e1a2b;
+            padding: 0.7rem 2rem;
+            border-radius: 4rem;
+            border: 2px solid magenta;
+            box-shadow: 0 0 20px magenta;
+            backdrop-filter: blur(4px);
+        }
+
+        .btn-reset {
+            background: none;
+            border: 3px solid #0ff;
+            color: #0ff;
+            font-size: 1.8rem;
+            font-weight: bold;
+            padding: 0.5rem 2rem;
+            border-radius: 4rem;
+            cursor: pointer;
+            box-shadow: 0 0 25px cyan;
+            text-shadow: 0 0 15px cyan;
+            transition: 0.1s linear;
+            background: #0a0c1a;
+        }
+
+        .btn-reset:hover {
+            background: cyan;
+            color: black;
+            border-color: magenta;
+            box-shadow: 0 0 50px magenta, 0 0 50px cyan;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+<div class="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+    <div class="hud">
+        <div class="score-box" id="scoreDisplay">000</div>
+        <button class="btn-reset" id="resetBtn">⟲ PULSE</button>
+    </div>
+</div>
+<script>
+    (function() {
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreSpan = document.getElementById('scoreDisplay');
+
+        // ==========  НАСТРОЙКИ СТИЛЯ ==========
+        const COLORS = {
+            BG: '#0b0710',
+            NEON_PINK: '#ff1e9e',
+            NEON_BLUE: '#2dfdff',
+            NEON_PURPLE: '#bc2eff',
+            PARTICLE: '#feacfd'
+        };
+
+        // ==========  ИГРОВЫЕ ПЕРЕМЕННЫЕ ==========
+        let score = 0;
+        let particles = [];
+        let pulseIntensity = 0;     // для эффекта пульсации фона
+
+        // ==========  ГЛАВНАЯ ЦЕЛЬ (КЛИКАБЕЛЬНАЯ) ==========
+        const target = {
+            x: 400,
+            y: 250,
+            radius: 65,
+            hueOffset: 0,
+            pulse: 0
+        };
+
+        // ==========  ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ==========
+        function updateScoreDisplay() {
+            let str = String(score);
+            while (str.length < 3) str = '0' + str;
+            if (str.length > 5) str = '✨' + str.slice(0, 3) + 'k';
+            scoreSpan.textContent = str;
+        }
+
+        // ==========  ЧАСТИЦЫ (СНОГСШИБАТЕЛЬНЫЙ ВЗРЫВ) ==========
+        function createExplosion(px, py) {
+            const count = 28 + Math.floor(Math.random() * 25); // 28–52 частицы
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * 2 * Math.PI;
+                const speed = 2 + Math.random() * 12;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed;
+                const life = 0.7 + Math.random() * 0.9; // 0.7–1.6 сек
+                const size = 6 + Math.floor(Math.random() * 14); // 6–20 px
+
+                particles.push({
+                    x: px,
+                    y: py,
+                    vx: vx,
+                    vy: vy,
+                    size: size,
+                    color: Math.random() > 0.3 ? COLORS.NEON_PINK : COLORS.NEON_BLUE, // микс
+                    life: life,
+                    maxLife: life,
+                    shape: Math.random() > 0.5 ? 'circle' : 'square' // алмазный стиль
+                });
+            }
+        }
+
+        // ==========  ОБНОВЛЕНИЕ ЧАСТИЦ ==========
+        function updateParticles(dt = 0.016) {  // примерно 60fps
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.1;   // мини гравитация
+                p.vx *= 0.99;
+                p.vy *= 0.99;
+                p.life -= dt * 0.8; // затухание
+
+                if (p.life <= 0 || p.y > 600 || p.x < -50 || p.x > 850) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // ==========  ОТРИСОВКА ЧАСТИЦ (ГЛИТЧ, НЕОН) ==========
+        function drawParticles() {
+            for (let p of particles) {
+                const opacity = Math.min(1, p.life * 1.5);
+                ctx.save();
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 18;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+
+                if (p.shape === 'circle') {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * 0.5 * opacity, 0, Math.PI * 2);
+                    ctx.fillStyle = p.color;
+                    ctx.fill();
+                } else {
+                    // квадратики / ромбы
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(Date.now() * 0.006); // медленное вращение
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size * 0.3, -p.size * 0.3, p.size * 0.7, p.size * 0.7);
+                }
+                ctx.restore();
+
+                // дополнительное свечение
+                ctx.shadowBlur = 25;
+                ctx.shadowColor = 'white';
+            }
+        }
+
+        // ==========  КЛИК ==========
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+
+            const mouseX = (e.clientX - rect.left) * scaleX;
+            const mouseY = (e.clientY - rect.top) * scaleY;
+
+            const dx = mouseX - target.x;
+            const dy = mouseY - target.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            // попали в круг?
+            if (dist < target.radius + 12) { // чуть больше область
+                score++;
+                updateScoreDisplay();
+
+                // создаём фейерверк частиц из центра круга
+                createExplosion(target.x, target.y);
+
+                // подкидываем круг в новое случайное место (в пределах canvas)
+                target.x = 120 + Math.random() * 560; // не слишком близко к краям
+                target.y = 90 + Math.random() * 320;
+
+                // усиление пульса
+                pulseIntensity = 1.0;
+                target.pulse = 0.5;
+
+                // дополнительно меняем оттенок цели
+                target.hueOffset = (target.hueOffset + 15) % 360;
+
+                // микро вибрация текста (не реализована, но мысленно ❤️)
+            } else {
+                // промах — тоже немного частиц, но тёмных (штрафных)
+                for (let i=0; i<5; i++) {
+                    particles.push({
+                        x: mouseX,
+                        y: mouseY,
+                        vx: (Math.random()-0.5)*8,
+                        vy: (Math.random()-0.5)*8 - 2,
+                        size: 4 + Math.random()*10,
+                        color: '#777777',
+                        life: 0.4,
+                        maxLife: 0.4,
+                        shape: 'circle'
+                    });
+                }
+                pulseIntensity = 0.2; // легкая вспышка
+            }
+        });
+
+        // ==========  КНОПКА СБРОСА ==========
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            score = 0;
+            particles = [];
+            target.x = 400;
+            target.y = 250;
+            updateScoreDisplay();
+            pulseIntensity = 1.5; // мощный пульс при сбросе
+        });
+
+        // ==========  АНИМАЦИЯ ==========
+        let lastTimestamp = 0;
+        function draw(now) {
+            // рассчёт дельты времени для плавности
+            if (!lastTimestamp) {
+                lastTimestamp = now;
+                requestAnimationFrame(draw);
+                return;
+            }
+            const dt = Math.min(0.05, (now - lastTimestamp) / 1000); // не больше 50ms
+            lastTimestamp = now;
+
+            // очистка канваса с градиентом пульсации
+            const gradient = ctx.createRadialGradient(400, 250, 50 + pulseIntensity*80, 400, 250, 500);
+            gradient.addColorStop(0, `rgba(30, 10, 40, ${1-pulseIntensity*0.3})`);
+            gradient.addColorStop(0.5, '#11091f');
+            gradient.addColorStop(1, '#040109');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 800, 500);
+
+            // пульс затухает
+            pulseIntensity *= 0.94;
+            if (pulseIntensity < 0.01) pulseIntensity = 0;
+
+            // обновляем физику частиц
+            updateParticles(dt);
+
+            // ==========  РИСУЕМ НАШ МЕГА-ОБЪЕКТ (КЛИК-ТАРГЕТ) ==========
+            target.pulse += (0.2 - target.pulse) * 0.1; // плавно возвращается
+
+            // внешнее свечение (три слоя)
+            ctx.shadowColor = COLORS.NEON_PURPLE;
+            ctx.shadowBlur = 50 + 20 * Math.sin(now * 0.015);
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+
+            // основной градиент шара
+            const grad = ctx.createRadialGradient(
+                target.x - 15, target.y - 15, 5,
+                target.x, target.y, target.radius + 8
+            );
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.3, COLORS.NEON_PINK);
+            grad.addColorStop(0.7, COLORS.NEON_BLUE);
+            grad.addColorStop(1, COLORS.NEON_PURPLE);
+
+            ctx.beginPath();
+            ctx.arc(target.x, target.y, target.radius + 2 * Math.sin(now * 0.02), 0, Math.PI*2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // ободок-рефреш
+            ctx.shadowBlur = 40;
+            ctx.shadowColor = COLORS.NEON_BLUE;
+            ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+            ctx.lineWidth = 4 + 2 * Math.sin(now*0.02);
+            ctx.beginPath();
+            ctx.arc(target.x, target.y, target.radius-2, 0, Math.PI*2);
+            ctx.stroke();
+
+            // внутренний блик
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = 'magenta';
+            ctx.beginPath();
+            ctx.arc(target.x-8, target.y-8, 12, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.fill();
+
+            // цифровой счёт на круге (маленький намёк)
+            ctx.font = 'bold 24px "Segoe UI", monospace';
+            ctx.shadowBlur = 35;
+            ctx.shadowColor = '#ffffff';
+            ctx.fillStyle = 'black';
+            ctx.fillText('⚡', target.x-35, target.y+10);
+            ctx.fillStyle = 'white';
+            ctx.fillText('⚡', target.x-37, target.y+8);
+
+            // рисуем частицы ПОВЕРХ шара (чтобы они выглядели объёмно)
+            drawParticles();
+
+            // ещё слой случайных искр (glitch-эффект)
+            if (Math.random() < 0.1) {
+                ctx.shadowBlur = 40;
+                ctx.fillStyle = 'cyan';
+                ctx.fillRect(Math.random()*800, Math.random()*500, 4, 4);
+            }
+
+            // следующий кадр
+            requestAnimationFrame(draw);
+        }
+
+        // запускаем анимацию
+        requestAnimationFrame(draw);
+
+        // начальное отображение счета
+        updateScoreDisplay();
+
+        // доп. фишка: клавиша R тоже сбрасывает (для понтов)
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'r' || e.key === 'R') {
+                document.getElementById('resetBtn').click();
+            }
+        });
+
+        // подсказка в консоль
+        console.log('✨ NEON PULSE activated — кликай по шару!');
+    })();
+</script>
+</body>
+</html>
